@@ -52,6 +52,7 @@ int kvm_arch_init_vm(struct kvm *kvm, unsigned long type)
 
 void kvm_arch_destroy_vm(struct kvm *kvm)
 {
+	kvm_riscv_aia_free_notices(kvm);
 	kvm_destroy_vcpus(kvm);
 
 	kvm_riscv_aia_destroy_vm(kvm);
@@ -77,9 +78,12 @@ int kvm_arch_irq_bypass_add_producer(struct irq_bypass_consumer *cons,
 	if (kvm->arch.aia.mode == KVM_DEV_RISCV_AIA_MODE_EMUL)
 		return -EOPNOTSUPP;
 
+	kvm_riscv_aia_prepare_notices(kvm, prod->irq);
+
 	guard(spinlock_irq)(&kvm->irqfds.lock);
 
 	irqfd->producer = prod;
+	list_add(&irqfd->vcpu_list, &kvm->arch.aia.producers);
 	ret = kvm_riscv_irqfd_forward(irqfd);
 	if (ret != -EOPNOTSUPP)
 		KVM_BUG(ret, kvm, "Failed to enable IRQ bypass: %d\n", ret);
@@ -97,9 +101,9 @@ void kvm_arch_irq_bypass_del_producer(struct irq_bypass_consumer *cons,
 	WARN_ON_ONCE(irqfd->producer != prod);
 
 	guard(spinlock_irq)(&kvm->irqfds.lock);
-
 	ret = kvm_riscv_irqfd_unforward(irqfd);
 	KVM_BUG(ret, kvm, "Failed to redirect IRQ to host delivery: %d\n", ret);
+	list_del(&irqfd->vcpu_list);
 	irqfd->producer = NULL;
 }
 
