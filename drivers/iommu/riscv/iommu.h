@@ -77,12 +77,15 @@ struct riscv_iommu_device {
 struct riscv_iommu_msi_table {
 	/* Protects attachment, interrupt forwarding state, and MSI PTE updates. */
 	raw_spinlock_t lock;
+	unsigned int nr_bound_irqs; /* Includes sources temporarily using their host MSI. */
 	unsigned int nr_forwarded_irqs;
+	unsigned long binding_id;
 	unsigned int nr_ptes;
 	struct riscv_iommu_msipte *root;
 	u64 msi_addr_mask;
 	u64 msi_addr_pattern;
 	const void *owner;
+	bool blocked; /* Guest MSI targets withdrawn after a fatal host fallback. */
 	u64 required_caps; /* RISCV_IOMMU_CAPABILITIES_* required by active MSI PTEs */
 };
 
@@ -91,7 +94,7 @@ struct riscv_iommu_info {
 	struct riscv_iommu_domain __rcu *domain;
 	struct riscv_iommu_dc dc;
 	struct irq_domain *old_msi_parent;
-	unsigned int nr_forwarded_irqs;
+	unsigned int nr_bound_irqs;
 };
 
 static inline bool riscv_iommu_ir_device_enabled(const struct riscv_iommu_info *info)
